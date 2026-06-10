@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CLI — cycle</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav class="nav"><div class="nav-inner">
+  <a class="home" href="index.html">cycle</a>
+  <a href="index.html">Overview</a>
+  <a href="concepts-and-loop.html">Concepts &amp; loop</a>
+  <a class="active" href="cli.html">CLI</a>
+  <a href="contracts.html">Contracts</a>
+  <a href="behavior.html">Behavior</a>
+  <a href="features.html">Features</a>
+  <a href="test-plan.html">Test plan</a>
+  <a href="quality.html">Quality</a>
+  <a href="adr.html">ADRs</a>
+</div></nav>
+
+<div class="wrap">
+
+<h1>CLI</h1>
+
+<h2 id="surface">Command surface</h2>
+<pre>cycle --agent pi|claude --worker FILE --verifier FILE --max-fixes N
+      [--fixer FILE] [--gate "CMD"] [--task "STRING"] [--model NAME]
+      [--worker-model NAME] [--verifier-model NAME] [--fixer-model NAME]
+
+cycle --help        # usage summary, exit 0
+cycle --version     # version string, exit 0</pre>
+
+<table>
+  <tr><th>Flag</th><th></th><th>Default</th><th>Meaning</th></tr>
+  <tr><td><code>--worker</code></td><td><span class="tag req">required</span></td><td>—</td><td>Path to the worker prompt file. Drives both the produce run and (unless <code>--fixer</code> is set) the fix runs.</td></tr>
+  <tr><td><code>--verifier</code></td><td><span class="tag req">required</span></td><td>—</td><td>Path to the verifier prompt file.</td></tr>
+  <tr><td><code>--max-fixes</code></td><td><span class="tag req">required</span></td><td>—</td><td>Max fix runs (integer ≥ 0). No default — forces an explicit cost choice. <code>0</code> means produce-and-verify-once, no fixing.</td></tr>
+  <tr><td><code>--fixer</code></td><td><span class="tag opt">optional</span></td><td><code>--worker</code></td><td>Override prompt for fix runs. Omitted ⇒ fix runs reuse the worker prompt.</td></tr>
+  <tr><td><code>--gate</code></td><td><span class="tag opt">optional</span></td><td>none</td><td>Deterministic shell command run before each verify (<a href="#gate">below</a>). Omitted ⇒ no gate.</td></tr>
+  <tr><td><code>--task</code></td><td><span class="tag opt">optional</span></td><td>empty</td><td>Context string injected into all prompts via <code>{{TASK}}</code>.</td></tr>
+  <tr><td><code>--agent</code></td><td><span class="tag req">required</span></td><td>—</td><td>Agent adapter that executes steps: <code>pi</code> or <code>claude</code>. No default — forces an explicit choice.</td></tr>
+  <tr><td><code>--model</code></td><td><span class="tag opt">optional</span></td><td>agent default</td><td>Model applied to every step unless overridden.</td></tr>
+  <tr><td><code>--worker-model</code><br><code>--verifier-model</code><br><code>--fixer-model</code></td><td><span class="tag opt">optional</span></td><td><code>--model</code></td><td>Per-step model overrides for the produce, verify, and fix steps respectively (e.g. a cheap verifier, a strong worker). <code>--fixer-model</code> applies to fix runs whether they use the worker or <code>--fixer</code> prompt.</td></tr>
+</table>
+<p class="muted">Configuration is entirely via flags; there is no config file. The selected
+agent CLI must be installed and on <code>PATH</code>.</p>
+
+<h2 id="meta">Help, version &amp; usage</h2>
+<ul>
+  <li><code>--help</code> prints a usage summary — the command surface and every flag — and exits <code>0</code>.</li>
+  <li><code>--version</code> prints the program name and its semantic version on one line (e.g. <code>cycle 1.2.0</code>) and exits <code>0</code>.</li>
+  <li>Invalid, missing, or out-of-range arguments (e.g. a missing required flag, a non-integer
+    or negative <code>--max-fixes</code>, an unknown <code>--agent</code>) print a one-line usage
+    message to stderr and exit <code>1</code> (<a href="behavior.html#outcomes"><em>error</em></a>),
+    before any step runs.</li>
+</ul>
+
+<h2 id="adapter">Agent adapter contract</h2>
+<p>An <strong>adapter</strong> is the thin binding between cycle and a coding-agent CLI.
+cycle ships two — <code>pi</code> and <code>claude</code>, chosen with the required
+<code>--agent</code> flag — and any CLI that satisfies this contract can be added as another. For a given step the adapter must:</p>
+<ul>
+  <li>accept the fully rendered prompt (placeholders already substituted) and run it
+    <strong>headlessly</strong> — non-interactive, to completion, with no prompts for user input;</li>
+  <li>run the agent with <strong>permission to read and edit files</strong> in the working
+    directory without asking;</li>
+  <li>apply the <strong>resolved model</strong> for that step when one is supplied;</li>
+  <li>stream or return the agent's full textual output, which cycle captures verbatim for the
+    <a href="behavior.html#stdout">stdout log</a> and (for the verifier) verdict parsing;</li>
+  <li>exit <strong>non-zero</strong> when the agent itself fails to run; cycle treats that as an
+    <a href="behavior.html#outcomes">error</a> outcome.</li>
+</ul>
+<p>Concretely, both shipped adapters invoke their CLI in print/headless mode (for example
+<code>pi -p &lt;prompt&gt;</code> and <code>claude -p &lt;prompt&gt;</code>) with file edits
+auto-approved and the per-step model selected. Adapters carry no other behaviour — the loop,
+parsing, and logging all live in cycle.</p>
+<div class="note"><strong>Token/duration accounting is out of scope.</strong> The adapter is
+not required to report token counts or timings; cycle records neither.</div>
+
+<h2 id="gate">The gate</h2>
+<p>The gate encapsulates the project-specific deterministic checks — typically a single
+command that lints, builds, and runs tests (e.g. <code>--gate "make check"</code>). cycle
+runs it directly as a subprocess and trusts its <strong>exit code</strong>: zero is green,
+non-zero is red.</p>
+<ul>
+  <li>The gate runs before every verify, including the first (after the worker's produce run).</li>
+  <li>A green gate hands off to the LLM verifier, which then judges only what a deterministic
+    check cannot (semantics, completeness, criteria coverage).</li>
+  <li>A red gate skips the verifier entirely and proceeds to a fix round; the gate's captured
+    output — combined <strong>stdout and stderr</strong>, since compilers and linters usually
+    write errors to stderr — is delivered to the fixer through the same channel as verifier
+    issues (<a href="contracts.html#prompts"><code>{{ISSUES}}</code></a>).</li>
+  <li>The gate is a single command; combine multiple checks behind one target or script.</li>
+</ul>
+<div class="note"><strong>Trust:</strong> the gate runs an arbitrary command supplied by the
+user, at the same trust level as the agent's own file edits. cycle does not sandbox it.</div>
+
+</div>
+</body>
+</html>

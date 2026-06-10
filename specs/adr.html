@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ADRs — cycle</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav class="nav"><div class="nav-inner">
+  <a class="home" href="index.html">cycle</a>
+  <a href="index.html">Overview</a>
+  <a href="concepts-and-loop.html">Concepts &amp; loop</a>
+  <a href="cli.html">CLI</a>
+  <a href="contracts.html">Contracts</a>
+  <a href="behavior.html">Behavior</a>
+  <a href="features.html">Features</a>
+  <a href="test-plan.html">Test plan</a>
+  <a href="quality.html">Quality</a>
+  <a class="active" href="adr.html">ADRs</a>
+</div></nav>
+
+<div class="wrap">
+
+<h1>Architecture decision records</h1>
+<p class="sub">The major decisions that shape cycle, each with its context and consequences.
+All are <strong>Accepted</strong> for v1.</p>
+
+<h3 id="adr1"><span class="feat-id">ADR-1</span> — CLI only, no HTTP API</h3>
+<div class="ac">
+  <p><strong>Context.</strong> cycle is a building block invoked by humans and scripts around a
+    coding agent.</p>
+  <p><strong>Decision.</strong> Ship a single command-line program. Expose no network service or
+    REST/OpenAPI surface.</p>
+  <p><strong>Consequences.</strong> Trivial to compose in shells and CI; nothing to secure, deploy,
+    or version as an API. Programmatic callers integrate via exec + exit code, not HTTP.</p>
+</div>
+
+<h3 id="adr2"><span class="feat-id">ADR-2</span> — Implemented in Go</h3>
+<div class="ac">
+  <p><strong>Context.</strong> The tool is a small process orchestrator: spawn subprocesses, capture
+    output, parse text, exit with a code. It must ship as an easy-to-install binary.</p>
+  <p><strong>Decision.</strong> Implement in Go.</p>
+  <p><strong>Consequences.</strong> A single static binary, simple cross-compilation, a strong
+    standard library for process and string handling. Contributors need Go; this also fixes the
+    linter (<a href="quality.html#nfr">golangci-lint</a>).</p>
+</div>
+
+<h3 id="adr3"><span class="feat-id">ADR-3</span> — Plaintext <code>VERDICT:</code> contract</h3>
+<div class="ac">
+  <p><strong>Context.</strong> The verifier is an LLM; cycle must read a pass/fail decision from its
+    free-form output. Structured formats (JSON, tool calls) are brittle when a model adds prose or
+    wraps the payload.</p>
+  <p><strong>Decision.</strong> Require only a trailing <code>VERDICT: PASS|FAIL</code> line, parsed
+    leniently (last match wins, markdown markers tolerated); an optional <code>ISSUES:</code> list
+    feeds the fixer. See the <a href="contracts.html#verdict">verdict contract</a>.</p>
+  <p><strong>Consequences.</strong> Works with any agent and any prompt vocabulary; the verifier may
+    reason freely before deciding. The cost is a parsing convention authors must honour, and missing
+    verdicts become an explicit <em>error</em> rather than a guess.</p>
+</div>
+
+<h3 id="adr4"><span class="feat-id">ADR-4</span> — No version-control integration</h3>
+<div class="ac">
+  <p><strong>Context.</strong> Many agent loops assume git for diffs, branches, or rollback. That
+    binds the tool to one workflow and one VCS.</p>
+  <p><strong>Decision.</strong> Operate purely on files in the working directory; never commit,
+    branch, push, or read diffs. There is no diff placeholder.</p>
+  <p><strong>Consequences.</strong> Usable on any directory, VCS or not. Committing or discarding
+    results — and isolating the run — is the caller's responsibility.</p>
+</div>
+
+<h3 id="adr5"><span class="feat-id">ADR-5</span> — No default agent; <code>--agent</code> required</h3>
+<div class="ac">
+  <p><strong>Context.</strong> cycle spends real model budget through whichever agent it drives. A
+    silent default would let a run use an unintended agent.</p>
+  <p><strong>Decision.</strong> Make <code>--agent</code> required with no default, mirroring the
+    deliberate-cost stance of a required <code>--max-fixes</code>. Two adapters ship: <code>pi</code>
+    and <code>claude</code>.</p>
+  <p><strong>Consequences.</strong> Every invocation states its agent explicitly; one more flag to
+    type, in exchange for no hidden assumption about which CLI runs.</p>
+</div>
+
+<h3 id="adr6"><span class="feat-id">ADR-6</span> — Flags only, no config file</h3>
+<div class="ac">
+  <p><strong>Context.</strong> Config files add discovery rules, precedence, and drift between what a
+    file says and what a run did.</p>
+  <p><strong>Decision.</strong> Configure entirely through command-line flags; no config file in this
+    version.</p>
+  <p><strong>Consequences.</strong> A run is fully described by its command line, which the stdout log
+    header echoes. Repeated invocations are managed by the caller (a shell alias or script), not by
+    cycle.</p>
+</div>
+
+<h3 id="adr7"><span class="feat-id">ADR-7</span> — No timeouts</h3>
+<div class="ac">
+  <p><strong>Context.</strong> Agent steps and the gate can hang. A timeout would bound them but adds
+    a policy (per step? whole run?) and a new failure mode to specify.</p>
+  <p><strong>Decision.</strong> Impose no timeouts in v1; a hung step or gate runs until the user
+    interrupts.</p>
+  <p><strong>Consequences.</strong> Simpler surface and behaviour. Unattended runs risk hanging
+    indefinitely; callers needing a bound wrap cycle with an external <code>timeout</code>. Revisit if
+    real use demands it.</p>
+</div>
+
+<h3 id="adr8"><span class="feat-id">ADR-8</span> — One shared fix budget for gate and verify failures</h3>
+<div class="ac">
+  <p><strong>Context.</strong> A round can fail mechanically (red gate) or semantically (verify FAIL).
+    These could draw on separate budgets.</p>
+  <p><strong>Decision.</strong> Both consume from the single <code>--max-fixes</code> budget; a red
+    gate skips the verifier and spends one fix.</p>
+  <p><strong>Consequences.</strong> One number bounds total work and cost, and the loop stays simple.
+    The trade-off: a persistently red (flapping) gate can exhaust the budget before the verifier ever
+    judges semantics — acceptable, since a project that cannot pass its own gate is not ready for
+    semantic review.</p>
+</div>
+
+<h3 id="adr9"><span class="feat-id">ADR-9</span> — Double-brace <code>{{…}}</code> placeholders</h3>
+<div class="ac">
+  <p><strong>Context.</strong> Prompts contain code and JSON full of single braces; substitution must
+    not collide with them.</p>
+  <p><strong>Decision.</strong> Use <code>{{NAME}}</code> placeholders; substitute known names, leave
+    unknown tokens verbatim. See <a href="contracts.html#prompts">prompt inputs</a>.</p>
+  <p><strong>Consequences.</strong> Safe to embed arbitrary code in prompts; no escaping needed for
+    single braces. Authors learn one convention.</p>
+</div>
+
+<h3 id="adr10"><span class="feat-id">ADR-10</span> — Stdout is the only record</h3>
+<div class="ac">
+  <p><strong>Context.</strong> Observability could mean transcripts, structured logs, or token and
+    timing accounting.</p>
+  <p><strong>Decision.</strong> Write one human-readable log to stdout — rendered prompts and full
+    agent output — and nothing else: no on-disk transcript, no machine format, no token/duration
+    accounting.</p>
+  <p><strong>Consequences.</strong> The whole run is visible and pipeable in one stream; capturing or
+    discarding it is the caller's choice. No cost dashboards or post-hoc structured analysis are
+    available from cycle itself.</p>
+</div>
+
+</div>
+</body>
+</html>

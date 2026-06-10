@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Contracts — cycle</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav class="nav"><div class="nav-inner">
+  <a class="home" href="index.html">cycle</a>
+  <a href="index.html">Overview</a>
+  <a href="concepts-and-loop.html">Concepts &amp; loop</a>
+  <a href="cli.html">CLI</a>
+  <a class="active" href="contracts.html">Contracts</a>
+  <a href="behavior.html">Behavior</a>
+  <a href="features.html">Features</a>
+  <a href="test-plan.html">Test plan</a>
+  <a href="quality.html">Quality</a>
+  <a href="adr.html">ADRs</a>
+</div></nav>
+
+<div class="wrap">
+
+<h1>Contracts</h1>
+
+<h2 id="verdict">Verdict contract</h2>
+<p>The verifier communicates its judgment in plain text. cycle does not require the verdict
+to be the only thing the verifier prints — the verifier may reason freely first.</p>
+
+<h3>Parse rule</h3>
+<p>cycle scans the verifier's output for the <strong>last</strong> line whose content is
+<code>VERDICT:\s*(PASS|FAIL)</code> (case-insensitive). Leading whitespace and surrounding
+markdown markers — emphasis <code>*</code>, headings <code>#</code>, blockquote
+<code>&gt;</code> — are ignored, so a wrapped line such as <code>**VERDICT: PASS**</code>
+still parses. That line decides the round:</p>
+<ul>
+  <li><strong>PASS</strong> ends the round successfully.</li>
+  <li><strong>FAIL</strong> captures the contiguous <code>ISSUES:</code> bullet list that
+    immediately follows (if any) as the fixer's to-do list and the human-readable reason; the
+    first issue is used as the one-line reason on a <em>blocked</em> outcome.</li>
+  <li>If <strong>no such line</strong> exists, the run ends as <a href="behavior.html#outcomes"><em>error</em></a> — cycle never silently assumes PASS or FAIL.</li>
+</ul>
+
+<h3>Shape</h3>
+<pre>VERDICT: PASS</pre>
+<p>— or —</p>
+<pre>VERDICT: FAIL
+ISSUES:
+- &lt;one-line issue&gt;
+- &lt;one-line issue&gt;
+DETAILS:
+&lt;freeform multi-paragraph explanation&gt;</pre>
+<ul>
+  <li>The keyword is the neutral <code>VERDICT:</code> so cycle stays independent of any one
+    workflow's vocabulary.</li>
+  <li><code>DETAILS:</code> is an <strong>optional</strong> convention; cycle does not parse it.
+    The entire verdict block is passed verbatim to the fixer, so details reach the fixer even
+    though cycle ignores them.</li>
+  <li>By contract the verifier <strong>must not modify files</strong> in the working
+    directory — it only judges. cycle does not enforce this; a verifier that edits anyway
+    simply contaminates the next round, so the verifier prompt must forbid edits.</li>
+</ul>
+
+<h2 id="prompts">Prompt inputs</h2>
+<p>Prompt files are plain text/markdown supplied by the user. Before each step, cycle
+substitutes the placeholders below. The double-brace syntax (<code>{{NAME}}</code>) is chosen
+so substitution does not collide with single braces common in code or JSON inside a prompt.
+Unknown placeholders are left untouched; an absent placeholder is simply not substituted (a
+prompt need not use any of them).</p>
+<table>
+  <tr><th>Placeholder</th><th>Available in</th><th>Value</th></tr>
+  <tr><td><code>{{TASK}}</code></td><td>worker, verifier, fixer</td><td>The <code>--task</code> context string (empty if not provided).</td></tr>
+  <tr><td><code>{{ISSUES}}</code></td><td>worker, fixer</td><td>On a fix run, the verifier's verdict block verbatim, or — when the round was triggered by a red gate — the gate's captured output (combined stdout and stderr); the step cannot tell the two apart. On the initial <strong>produce run, <code>{{ISSUES}}</code> is the empty string</strong>, so a single worker prompt can serve both: <em>“do {{TASK}}; if issues are listed below, address them.”</em></td></tr>
+</table>
+<p class="muted">There is no diff placeholder: cycle makes no version-control assumptions. The
+worker is an agent with full file access and can inspect the working directory directly,
+guided by <code>{{ISSUES}}</code>.</p>
+
+</div>
+</body>
+</html>

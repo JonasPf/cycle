@@ -1,0 +1,22 @@
+run:
+  timeout: 3m
+
+linters:
+  enable:
+    - govet
+    - errcheck
+    - staticcheck
+    - ineffassign
+    - unused
+    - gofmt
+    - goimports
+    - misspell
+    - revive
+    - errorlint
+
+issues:
+  exclude-rules:
+    # Stub and test helpers intentionally ignore some write errors.
+    - path: internal/e2e/
+      linters:
+        - errcheck

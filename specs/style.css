@@ -1,0 +1,67 @@
+:root {
+  --fg: #1a1a1a; --muted: #5a5a5a; --bg: #ffffff; --accent: #2b6cb0;
+  --code-bg: #f4f5f7; --border: #e2e2e2; --ok: #2f855a; --warn: #b7791f; --err: #c53030;
+}
+* { box-sizing: border-box; }
+body {
+  font: 16px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  color: var(--fg); background: var(--bg); margin: 0; padding: 0;
+}
+.wrap { max-width: 880px; margin: 0 auto; padding: 32px 24px 96px; }
+h1 { font-size: 2rem; margin: 0 0 4px; }
+h2 { font-size: 1.4rem; margin: 2.4em 0 .6em; padding-bottom: .2em; border-bottom: 2px solid var(--border); }
+h3 { font-size: 1.08rem; margin: 1.6em 0 .4em; }
+.sub { color: var(--muted); margin: 0 0 8px; }
+a { color: var(--accent); }
+code { background: var(--code-bg); padding: 1px 5px; border-radius: 4px; font-size: .9em;
+  font-family: "SF Mono", SFMono-Regular, Menlo, Consolas, monospace; }
+pre { background: var(--code-bg); padding: 14px 16px; border-radius: 8px; overflow-x: auto;
+  font-family: "SF Mono", SFMono-Regular, Menlo, Consolas, monospace; font-size: .86rem; line-height: 1.5; }
+table { border-collapse: collapse; width: 100%; margin: 1em 0; font-size: .92rem; }
+th, td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; vertical-align: top; }
+th { background: var(--code-bg); }
+.ac { background: #f8fafc; border: 1px solid var(--border); border-left: 4px solid var(--accent);
+  border-radius: 6px; padding: 4px 18px; margin: 10px 0; }
+.ac h4 { margin: 14px 0 6px; font-size: .82rem; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.ac ul { margin: 0 0 12px; }
+.tag { display: inline-block; font-size: .72rem; font-weight: 600; padding: 1px 7px; border-radius: 10px;
+  vertical-align: middle; margin-left: 6px; }
+.tag.req { background: #fde8e8; color: var(--err); }
+.tag.opt { background: #e6f4ea; color: var(--ok); }
+.note { background: #fffaf0; border: 1px solid #f6e05e; border-radius: 6px; padding: 10px 14px; margin: 14px 0; font-size: .92rem; }
+.feat-id { color: var(--accent); font-weight: 700; }
+ul { padding-left: 1.3em; }
+li { margin: 3px 0; }
+.muted { color: var(--muted); }
+
+/* top navigation, repeated on every page */
+.nav { border-bottom: 1px solid var(--border); background: #fafbfc; position: sticky; top: 0; z-index: 5; }
+.nav-inner { max-width: 880px; margin: 0 auto; padding: 10px 24px; display: flex; flex-wrap: wrap;
+  align-items: baseline; gap: 4px 16px; }
+.nav .home { font-weight: 700; color: var(--fg); text-decoration: none; margin-right: 8px; }
+.nav a { color: var(--muted); text-decoration: none; font-size: .9rem; }
+.nav a:hover { color: var(--accent); }
+.nav a.active { color: var(--accent); font-weight: 600; }
+
+/* page-grid for index cards */
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; margin: 18px 0; }
+.card { border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; }
+.card a { text-decoration: none; font-weight: 600; }
+.card p { margin: 6px 0 0; font-size: .9rem; color: var(--muted); }
+
+/* terminal mockup */
+.term { background: #1e1e24; color: #e6e6e6; border-radius: 8px; padding: 0; margin: 16px 0; overflow: hidden;
+  font-family: "SF Mono", SFMono-Regular, Menlo, Consolas, monospace; font-size: .82rem; line-height: 1.55; }
+.term .bar { background: #2b2b33; padding: 6px 12px; font-size: .72rem; color: #9a9aa5; }
+.term .bar i { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
+.term .bar .r { background: #ff5f57; } .term .bar .y { background: #febc2e; } .term .bar .g { background: #28c840; }
+.term pre { background: transparent; color: inherit; padding: 12px 16px; margin: 0; font-size: inherit; }
+.term .c { color: #7fd1b9; }   /* command */
+.term .k { color: #c8a2ff; }   /* key/label */
+.term .ok { color: #5fd38d; }
+.term .bad { color: #ff8a80; }
+.term .warn { color: #ffce6b; }
+.term .dim { color: #8a8a96; }
+
+.mermaid { margin: 18px 0; text-align: center; }
+.legend { font-size: .85rem; color: var(--muted); }

@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quality &amp; non-goals — cycle</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav class="nav"><div class="nav-inner">
+  <a class="home" href="index.html">cycle</a>
+  <a href="index.html">Overview</a>
+  <a href="concepts-and-loop.html">Concepts &amp; loop</a>
+  <a href="cli.html">CLI</a>
+  <a href="contracts.html">Contracts</a>
+  <a href="behavior.html">Behavior</a>
+  <a href="features.html">Features</a>
+  <a href="test-plan.html">Test plan</a>
+  <a class="active" href="quality.html">Quality</a>
+  <a href="adr.html">ADRs</a>
+</div></nav>
+
+<div class="wrap">
+
+<h1>Quality &amp; non-goals</h1>
+<p class="sub">cycle is implemented in <strong>Go</strong>.</p>
+
+<h2 id="nfr">Non-functional requirements</h2>
+
+<h3><span class="feat-id">N1</span> — Documentation</h3>
+<div class="ac">
+  <h4>Acceptance criteria</h4>
+  <ul>
+    <li>The repository contains a concise <code>README.md</code> with a getting-started guide: install/build, a minimal end-to-end example (a worker and a verifier prompt + a <code>cycle</code> invocation), and an explanation of the exit codes.</li>
+    <li>Documentation is succinct and free of bloat; it stays in sync with the <a href="cli.html#surface">CLI surface</a>.</li>
+  </ul>
+</div>
+
+<h3><span class="feat-id">N2</span> — Linting</h3>
+<div class="ac">
+  <h4>Acceptance criteria</h4>
+  <ul>
+    <li>The codebase has a configured linter (<code>golangci-lint</code>) and passes it with no errors.</li>
+    <li>Linting is runnable via a single documented command and is suitable to wire into CI.</li>
+  </ul>
+</div>
+
+<h3><span class="feat-id">N3</span> — Testing</h3>
+<div class="ac">
+  <h4>Acceptance criteria</h4>
+  <ul>
+    <li>The codebase carries <strong>unit tests</strong> for the pure logic (verdict parsing, placeholder substitution, model resolution, argument validation) and an <strong>end-to-end suite</strong> driving the built binary against a stub agent, as detailed in the <a href="test-plan.html">test plan</a>.</li>
+    <li>Tests assert observable behaviour — return values, exit codes, the final stdout outcome/reason, and key log contents — not internal implementation.</li>
+    <li>All tests run via a single documented command, are suitable to wire into CI, and none is skipped.</li>
+  </ul>
+</div>
+
+<h2 id="nongoals">Non-goals</h2>
+<ul>
+  <li><strong>No HTTP API.</strong> cycle is a CLI only; there is no network service, so no OpenAPI/REST definition applies.</li>
+  <li><strong>No version control.</strong> cycle reads and writes files in the working directory and never touches git (no commit, branch, push, or diff); committing or discarding results is the caller's responsibility.</li>
+  <li><strong>No outer iteration over a task list.</strong> cycle runs one unit of work; orchestrating many units (plans, queues) is a higher-layer concern built on top of cycle.</li>
+  <li><strong>No config files, resume, or parallel runs</strong> in this version.</li>
+  <li><strong>No timeouts.</strong> cycle does not bound how long a step or the gate may run; a hung command runs until the user interrupts.</li>
+  <li><strong>No no-progress heuristic.</strong> The fix budget (<code>--max-fixes</code>) is the only stopping mechanism; cycle does not bail early when a fix round changes nothing.</li>
+  <li><strong>No persisted transcript or accounting.</strong> The stdout log is the only record; raw agent streams, token counts, and durations are not retained.</li>
+</ul>
+
+</div>
+</body>
+</html>

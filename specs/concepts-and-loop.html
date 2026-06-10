@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Concepts &amp; loop — cycle</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav class="nav"><div class="nav-inner">
+  <a class="home" href="index.html">cycle</a>
+  <a href="index.html">Overview</a>
+  <a class="active" href="concepts-and-loop.html">Concepts &amp; loop</a>
+  <a href="cli.html">CLI</a>
+  <a href="contracts.html">Contracts</a>
+  <a href="behavior.html">Behavior</a>
+  <a href="features.html">Features</a>
+  <a href="test-plan.html">Test plan</a>
+  <a href="quality.html">Quality</a>
+  <a href="adr.html">ADRs</a>
+</div></nav>
+
+<div class="wrap">
+
+<h1>Concepts &amp; loop</h1>
+
+<h2 id="concepts">Concepts</h2>
+<table>
+  <tr><th>Term</th><th>Meaning</th></tr>
+  <tr><td><strong>Step</strong></td><td>A single, non-interactive (headless) invocation of a coding-agent CLI with a rendered prompt. Each worker run and each verify is a step. The agent runs unattended and is permitted to edit files without prompting.</td></tr>
+  <tr><td><strong>Worker</strong></td><td>The step that performs the work (e.g. writes code or a document). It <em>produces</em> on its first run and <em>fixes</em> on later runs; the same prompt drives both, with <code>{{ISSUES}}</code> empty on the produce run and populated on fix runs.</td></tr>
+  <tr><td><strong>Verifier</strong></td><td>The step that judges the current working directory against criteria and emits a <em>verdict</em> (PASS or FAIL with issues). By contract it does not modify files; cycle does not enforce this (see <a href="contracts.html#verdict">Verdict contract</a>).</td></tr>
+  <tr><td><strong>Fixer</strong> <span class="tag opt">optional</span></td><td>An optional override prompt used for fix runs instead of the worker prompt, for when repair instructions should differ from produce instructions. When omitted, fix runs reuse the worker prompt.</td></tr>
+  <tr><td><strong>Gate</strong></td><td>An optional deterministic shell command (e.g. lint/build/test) run by cycle itself before each verify. Its exit code, not an LLM's word, decides mechanical pass/fail.</td></tr>
+  <tr><td><strong>Run</strong></td><td>One end-to-end execution of cycle: one produce run, then zero or more (gate → verify → fix) iterations, ending in a single outcome.</td></tr>
+  <tr><td><strong>Agent</strong></td><td>The coding-agent CLI that executes a step, selected through the required <code>--agent</code> flag and its <a href="cli.html#adapter">adapter</a> (<code>pi</code> or <code>claude</code> shipped).</td></tr>
+</table>
+
+<h2 id="loop">Loop semantics</h2>
+<p>A run proceeds as below. <code>--max-fixes N</code> bounds the number of <strong>fix
+runs</strong>: the worker fixes at most <code>N</code> times (so it runs at most <code>N+1</code>
+times in total, counting the initial produce), and the verifier runs at most <code>N+1</code>
+times.</p>
+
+<pre>worker (produce)              # runs once
+gate?  → verify               # verify #1
+  PASS            → outcome = pass        (exit 0)
+  FAIL, fixes &lt; N → worker (fix); repeat (gate? → verify)
+  FAIL, fixes = N → outcome = blocked     (exit 2)</pre>
+
+<pre class="mermaid">
+flowchart TD
+  P([worker · produce · once]) --> G{gate configured?}
+  G -- no --> V[verify]
+  G -- yes --> GR{gate exit 0?}
+  GR -- green --> V
+  GR -- red --> FB{"fixes &lt; N?"}
+  V -- PASS --> OK([pass · exit 0])
+  V -- FAIL --> FB
+  FB -- yes --> F[worker · fix · consumes one fix]
+  FB -- no --> BL([blocked · exit 2])
+  F --> G
+</pre>
+
+<p>Key points:</p>
+<ul>
+  <li>The worker <strong>produces once</strong>; every later change is a worker fix run (or, if <code>--fixer</code> is set, a run of that override prompt).</li>
+  <li>When a gate is configured, it runs <strong>before every verify</strong>, including the first. A red gate short-circuits the round: the LLM verifier is skipped and cycle proceeds straight to a fix run (consuming one fix), feeding the gate's output to it via <code>{{ISSUES}}</code>.</li>
+  <li>A red gate still respects the budget: if it is red when <code>fixes = N</code>, the run ends <em>blocked</em> without another fix.</li>
+  <li>A run stops the moment a verify returns PASS, or when the fixer has run <code>N</code> times and the following check still fails.</li>
+  <li>Each step runs in a fresh agent context; state flows between steps only through the working directory and the substituted prompt inputs (see <a href="contracts.html#prompts">Prompt inputs</a>).</li>
+</ul>
+
+<h2 id="sequence">One fix round</h2>
+<p>The message flow for a single failing round that triggers a fix:</p>
+<pre class="mermaid">
+sequenceDiagram
+  participant C as cycle
+  participant Gate
+  participant Verifier
+  participant W as Worker (fix)
+  participant FS as working dir
+  C->>Gate: run gate command (if configured)
+  Gate-->>C: exit code + captured output
+  alt gate green or no gate
+    C->>Verifier: rendered verifier prompt
+    Verifier->>FS: read files (no writes by contract)
+    Verifier-->>C: output ending in VERDICT: FAIL + ISSUES
+  else gate red
+    Note over C,Verifier: verifier skipped — gate output used as issues
+  end
+  C->>W: worker prompt (or --fixer) with {{ISSUES}}
+  W->>FS: edit files
+  W-->>C: summary
+  Note over C: loop back to gate / verify
+</pre>
+
+</div>
+<script src="mermaid.min.js"></script>
+<script>
+  mermaid.initialize({ startOnLoad: true, theme: 'neutral' });
+</script>
+</body>
+</html>

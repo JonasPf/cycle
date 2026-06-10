@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Features — cycle</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav class="nav"><div class="nav-inner">
+  <a class="home" href="index.html">cycle</a>
+  <a href="index.html">Overview</a>
+  <a href="concepts-and-loop.html">Concepts &amp; loop</a>
+  <a href="cli.html">CLI</a>
+  <a href="contracts.html">Contracts</a>
+  <a href="behavior.html">Behavior</a>
+  <a class="active" href="features.html">Features</a>
+  <a href="test-plan.html">Test plan</a>
+  <a href="quality.html">Quality</a>
+  <a href="adr.html">ADRs</a>
+</div></nav>
+
+<div class="wrap">
+
+<h1>Features &amp; acceptance criteria</h1>
+<p class="sub">Every feature is documented with acceptance criteria that an implementation
+must satisfy.</p>
+
+<h3><span class="feat-id">F1</span> — Bounded produce → verify → fix loop</h3>
+<div class="ac">
+  <h4>Acceptance criteria</h4>
+  <ul>
+    <li>Given valid prompts and <code>--max-fixes N</code>, the worker produces exactly once, then verify runs; on PASS the run ends as <em>pass</em>.</li>
+    <li>On a failing verify with fewer than <code>N</code> fixes used, a fix run executes and the loop returns to (gate →) verify.</li>
+    <li>After the <code>N</code>th fix, if the next check still fails, the run ends as <em>blocked</em>; the worker fixes no more than <code>N</code> times and the verifier never runs more than <code>N+1</code> times.</li>
+    <li>With <code>--max-fixes 0</code>, no fix run occurs: the run is <em>pass</em> if the single verify passes, else <em>blocked</em>.</li>
+    <li>With no <code>--fixer</code>, fix runs use the worker prompt; with <code>--fixer FILE</code>, fix runs use that prompt instead. Either way the produce run always uses the worker prompt.</li>
+  </ul>
+</div>
+
+<h3><span class="feat-id">F2</span> — Pluggable agent adapter</h3>
+<div class="ac">
+  <h4>Acceptance criteria</h4>
+  <ul>
+    <li><code>--agent</code> is required and has no default: <code>--agent pi</code> selects the <code>pi</code> adapter, <code>--agent claude</code> the <code>claude</code> adapter; both produce equivalent loop behaviour.</li>
+    <li>Omitting <code>--agent</code>, or passing an unknown value, ends the run as <em>error</em> with a usage message before any step executes.</li>
+    <li>Each adapter runs its step headlessly with file edits auto-approved and applies the resolved per-step model (see <a href="cli.html#adapter">adapter contract</a>).</li>
+    <li>If the selected agent CLI is not on <code>PATH</code>, the run ends as <em>error</em> before any step executes.</li>
+  </ul>
+</div>
+
+<h3><span class="feat-id">F3</span> — Deterministic gate</h3>
+<div class="ac">
+  <h4>Acceptance criteria</h4>
+  <ul>
+    <li>With no <code>--gate</code>, no gate command runs and verify proceeds directly.</li>
+    <li>With <code>--gate "CMD"</code>, the command runs before every verify; a zero exit lets verify proceed, a non-zero exit skips verify and triggers a fix round (consuming one of the <code>N</code> fixes).</li>
+    <li>On a red gate, the gate's captured output (combined stdout and stderr) is delivered to the fixer via <code>{{ISSUES}}</code>.</li>
+    <li>A red gate when <code>fixes = N</code> ends the run as <em>blocked</em> with no further fix.</li>
+    <li>A gate command that cannot be executed at all ends the run as <em>error</em>.</li>
+  </ul>
+</div>
+
+<h3><span class="feat-id">F4</span> — Verdict parsing</h3>
+<div class="ac">
+  <h4>Acceptance criteria</h4>
+  <ul>
+    <li>The <strong>last</strong> line matching <code>VERDICT: PASS</code> (case-insensitive, tolerating leading whitespace and markdown markers such as <code>*</code>/<code>#</code>/<code>&gt;</code>) yields a pass for that round; any preceding verifier prose is ignored.</li>
+    <li>A trailing <code>VERDICT: FAIL</code> yields a fail; the following <code>ISSUES:</code> list is captured for the fixer and the reason line.</li>
+    <li>Output containing no recognizable <code>VERDICT:</code> line ends the run as <em>error</em>.</li>
+  </ul>
+</div>
+
+<h3><span class="feat-id">F5</span> — Prompt input injection</h3>
+<div class="ac">
+  <h4>Acceptance criteria</h4>
+  <ul>
+    <li><code>{{TASK}}</code> in any prompt is replaced with the <code>--task</code> value (empty string if omitted).</li>
+    <li><code>{{ISSUES}}</code> on a fix run is replaced with the failing verifier verdict (or red-gate output) of the round that triggered the fix; on the initial produce run it is replaced with the empty string.</li>
+    <li>A placeholder not present in a prompt causes no error; unknown <code>{{…}}</code> tokens are left verbatim.</li>
+  </ul>
+</div>
+
+<h3><span class="feat-id">F6</span> — Per-step model selection</h3>
+<div class="ac">
+  <h4>Acceptance criteria</h4>
+  <ul>
+    <li>With only <code>--model</code>, every step uses that model.</li>
+    <li><code>--worker-model</code> / <code>--verifier-model</code> / <code>--fixer-model</code> override the model for the produce, verify, and fix steps respectively; unspecified steps fall back to <code>--model</code>, then to the agent's own default.</li>
+    <li>The resolved model per step is recorded in the stdout log header.</li>
+  </ul>
+</div>
+
+<h3><span class="feat-id">F7</span> — Outcomes &amp; exit codes</h3>
+<div class="ac">
+  <h4>Acceptance criteria</h4>
+  <ul>
+    <li>A <em>pass</em> exits <code>0</code>, a <em>blocked</em> exits <code>2</code>, an <em>error</em> exits <code>1</code>.</li>
+    <li>Every outcome — including <em>error</em> — prints a final <code>outcome:</code> line with a one-line reason naming its cause.</li>
+    <li>A step's non-zero agent exit ends the run as <em>error</em> (exit <code>1</code>), distinct from <em>blocked</em>.</li>
+  </ul>
+</div>
+
+<h3><span class="feat-id">F8</span> — Stdout debug log</h3>
+<div class="ac">
+  <h4>Acceptance criteria</h4>
+  <ul>
+    <li>A run streams to stdout, in order: a resolved-configuration header; the worker produce run's rendered prompt and full agent output; per round the gate result (when configured), the verifier's rendered prompt and output (or a “skipped — gate red” note) and the fix run's rendered prompt and output; and the final outcome + reason.</li>
+    <li>Rendered prompts appear with placeholders already substituted.</li>
+    <li>No on-disk transcript is written and no token/duration accounting is included.</li>
+  </ul>
+</div>
+
+<h3><span class="feat-id">F9</span> — Help, version &amp; usage errors</h3>
+<div class="ac">
+  <h4>Acceptance criteria</h4>
+  <ul>
+    <li><code>--help</code> prints a usage summary covering the command surface and every flag, then exits <code>0</code> without running any step.</li>
+    <li><code>--version</code> prints the program name and its semantic version on one line (e.g. <code>cycle 1.2.0</code>), then exits <code>0</code> without running any step.</li>
+    <li>A missing required flag, an unknown flag or <code>--agent</code> value, or a non-integer / negative <code>--max-fixes</code> prints a one-line usage message to stderr and exits <code>1</code> (<em>error</em>), before any step runs.</li>
+  </ul>
+</div>
+
+</div>
+</body>
+</html>

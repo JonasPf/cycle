@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Test plan — cycle</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav class="nav"><div class="nav-inner">
+  <a class="home" href="index.html">cycle</a>
+  <a href="index.html">Overview</a>
+  <a href="concepts-and-loop.html">Concepts &amp; loop</a>
+  <a href="cli.html">CLI</a>
+  <a href="contracts.html">Contracts</a>
+  <a href="behavior.html">Behavior</a>
+  <a href="features.html">Features</a>
+  <a class="active" href="test-plan.html">Test plan</a>
+  <a href="quality.html">Quality</a>
+  <a href="adr.html">ADRs</a>
+</div></nav>
+
+<div class="wrap">
+
+<h1>Test plan</h1>
+<p class="sub">Two levels: unit tests for the pure logic, and an end-to-end suite that drives
+the built binary against a stub agent. Both run from a single command and gate CI; no test is
+skipped.</p>
+
+<h2 id="strategy">Strategy</h2>
+<ul>
+  <li><strong>Unit tests</strong> cover the deterministic logic where a single bug silently
+    corrupts every run — verdict parsing, placeholder substitution, model resolution, and
+    argument validation. These need no agent and no filesystem fixtures beyond temp prompt files.</li>
+  <li><strong>End-to-end tests</strong> run the real <code>cycle</code> binary on real prompt
+    files, with a <a href="#stub">stub agent</a> standing in for <code>pi</code>/<code>claude</code>,
+    and assert the externally observable contract: exit code, final <code>outcome:</code> line and
+    reason, and key log markers.</li>
+  <li>Tests assert <strong>observable behaviour</strong>, never internal structure, so the
+    implementation can change freely.</li>
+</ul>
+
+<h2 id="unit">Unit coverage</h2>
+<table>
+  <tr><th>Unit</th><th>Cases that must be covered</th></tr>
+  <tr><td><strong>Verdict parser</strong><br>(<a href="contracts.html#verdict">contract</a>)</td><td>
+    PASS and FAIL recognised; the <strong>last</strong> matching line wins when several appear;
+    case-insensitive (<code>verdict: pass</code>); leading whitespace and markdown markers
+    (<code>*</code>, <code>#</code>, <code>&gt;</code>) tolerated, e.g. <code>**VERDICT: PASS**</code>;
+    preceding prose ignored; on FAIL the contiguous <code>ISSUES:</code> list is captured and the
+    first issue becomes the reason; output with no <code>VERDICT:</code> line yields an
+    <em>error</em> signal (never a silent PASS/FAIL).</td></tr>
+  <tr><td><strong>Placeholder substitution</strong><br>(<a href="contracts.html#prompts">contract</a>)</td><td>
+    <code>{{TASK}}</code> replaced with the task string, empty string when absent;
+    <code>{{ISSUES}}</code> empty on the produce run and the verdict/gate block on a fix run;
+    unknown <code>{{…}}</code> tokens left verbatim; a prompt using no placeholders is unchanged;
+    single braces in code/JSON are not touched.</td></tr>
+  <tr><td><strong>Model resolution</strong></td><td>
+    per-step flag (<code>--worker-model</code> / <code>--verifier-model</code> /
+    <code>--fixer-model</code>) wins; falls back to <code>--model</code>; falls back to the agent
+    default when neither is set; <code>--fixer-model</code> applies to fix runs whether they use the
+    worker or <code>--fixer</code> prompt.</td></tr>
+  <tr><td><strong>Argument validation</strong></td><td>
+    required flags (<code>--agent</code>, <code>--worker</code>, <code>--verifier</code>,
+    <code>--max-fixes</code>) enforced; <code>--max-fixes</code> must be a non-negative integer;
+    unknown <code>--agent</code> rejected; <code>--help</code>/<code>--version</code> short-circuit;
+    invalid input maps to the <em>error</em> exit before any step.</td></tr>
+</table>
+
+<h2 id="e2e">End-to-end scenarios</h2>
+<p>Each scenario runs the binary once and asserts exit code, final outcome/reason, and the
+listed log markers.</p>
+<table>
+  <tr><th>#</th><th>Scenario</th><th>Expected</th></tr>
+  <tr><td>E1</td><td>First-try pass, no gate</td><td><em>pass</em>, exit <code>0</code>; one produce, one verify, no fix.</td></tr>
+  <tr><td>E2</td><td>Fix-then-pass reusing the worker prompt</td><td><em>pass</em>, exit <code>0</code>; verify FAIL then a fix run then verify PASS; the fix run shows the worker prompt with <code>{{ISSUES}}</code> populated.</td></tr>
+  <tr><td>E3</td><td>Fix-then-pass with a <code>--fixer</code> override</td><td><em>pass</em>, exit <code>0</code>; the fix run uses the fixer prompt, the produce run uses the worker prompt.</td></tr>
+  <tr><td>E4</td><td>Blocked by exhaustion</td><td><em>blocked</em>, exit <code>2</code>; exactly <code>N</code> fix runs and <code>N+1</code> verifies; reason is the last round's first issue.</td></tr>
+  <tr><td>E5</td><td>Red-gate-driven fix, then pass</td><td><em>pass</em>, exit <code>0</code>; round 1 gate red ⇒ verifier skipped ⇒ fix consumes one budget unit; gate output reaches the fixer via <code>{{ISSUES}}</code>.</td></tr>
+  <tr><td>E6</td><td><code>--max-fixes 0</code></td><td><em>pass</em> if the single verify passes, else <em>blocked</em> (exit <code>2</code>); no fix run either way.</td></tr>
+  <tr><td>E7</td><td>Unparseable verdict</td><td><em>error</em>, exit <code>1</code>.</td></tr>
+  <tr><td>E8</td><td>Selected agent CLI not on <code>PATH</code></td><td><em>error</em>, exit <code>1</code>, before any step.</td></tr>
+  <tr><td>E9</td><td>Missing <code>--agent</code> (and other bad-argument cases)</td><td><em>error</em>, exit <code>1</code>; usage message on stderr; no step runs.</td></tr>
+  <tr><td>E10</td><td>A step's agent exits non-zero</td><td><em>error</em>, exit <code>1</code>, distinct from <em>blocked</em>.</td></tr>
+</table>
+
+<h2 id="stub">The stub agent</h2>
+<p>The e2e suite ships a small <strong>stub executable</strong> placed first on <code>PATH</code>
+under the name the chosen adapter invokes (<code>pi</code> or <code>claude</code>). It reads the
+rendered prompt the same way the real CLI does and emits <strong>canned output</strong> chosen by
+the scenario — e.g. a worker that reports an edit, or a verifier that prints
+<code>VERDICT: FAIL</code> on its first call and <code>VERDICT: PASS</code> on its second. This
+keeps e2e tests deterministic, offline, and free of real model cost while exercising the genuine
+loop, parsing, gate handling, and logging. The agent-not-found scenario (E8) simply omits the
+stub from <code>PATH</code>.</p>
+
+<h2 id="run">Running &amp; CI</h2>
+<ul>
+  <li>The whole suite — unit and e2e — runs from a <strong>single documented command</strong>
+    (e.g. <code>make test</code>) that also builds the binary the e2e tests drive.</li>
+  <li>The same command is the CI gate; <a href="quality.html#nfr">linting</a> runs alongside it.</li>
+  <li><strong>No test is skipped</strong>: a scenario that cannot run is a failure, not a skip.</li>
+</ul>
+
+</div>
+</body>
+</html>

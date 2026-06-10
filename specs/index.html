@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>cycle — Specification</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav class="nav"><div class="nav-inner">
+  <a class="home" href="index.html">cycle</a>
+  <a class="active" href="index.html">Overview</a>
+  <a href="concepts-and-loop.html">Concepts &amp; loop</a>
+  <a href="cli.html">CLI</a>
+  <a href="contracts.html">Contracts</a>
+  <a href="behavior.html">Behavior</a>
+  <a href="features.html">Features</a>
+  <a href="test-plan.html">Test plan</a>
+  <a href="quality.html">Quality</a>
+  <a href="adr.html">ADRs</a>
+</div></nav>
+
+<div class="wrap">
+
+<h1>cycle</h1>
+<p class="sub">A bounded <em>produce → gate → verify → fix</em> loop for coding agents. Specification v1.</p>
+
+<p><strong>cycle</strong> is a small, self-contained command-line tool. It runs one piece of
+work to a verified conclusion by chaining two LLM roles — a <em>worker</em> that does the
+work and a <em>verifier</em> that judges it — and looping the verifier's complaints back into
+the worker (or an optional dedicated <em>fixer</em>) until the verifier is satisfied or a fix
+budget is exhausted. An optional deterministic <em>gate</em> (lint/build/test) runs between
+every worker run and the verifier, so mechanical failures are caught objectively before an
+LLM is asked to judge semantics.</p>
+
+<p>cycle is a general-purpose building block. It is not tied to any project layout, plan
+file, or task-tracking convention. Anything that fits the shape “<em>make a change, then
+check it against criteria, and retry on failure</em>” can be driven by it: authoring a
+document, implementing a feature, refactoring, generating data. It makes no assumptions about
+version control and operates purely on the files in the current working directory.</p>
+
+<h2>The loop at a glance</h2>
+<pre class="mermaid">
+flowchart LR
+  P([worker · produce]) --> G{gate?}
+  G -- green / none --> V[verify]
+  G -- red --> D
+  V -- PASS --> OK([outcome: pass · exit 0])
+  V -- FAIL --> D{fixes left?}
+  D -- yes --> F[worker · fix]
+  D -- no --> BL([outcome: blocked · exit 2])
+  F --> G
+</pre>
+<p class="legend">The worker runs once to produce, then re-runs to fix. The fix budget
+<code>--max-fixes N</code> is the sole stopping mechanism.</p>
+
+<h2>Read the spec</h2>
+<div class="cards">
+  <div class="card"><a href="concepts-and-loop.html">Concepts &amp; loop</a>
+    <p>Terminology and the exact loop semantics, with a flowchart and a fix-round sequence diagram.</p></div>
+  <div class="card"><a href="cli.html">CLI</a>
+    <p>Command-line surface, every flag, the agent adapter contract, and the gate.</p></div>
+  <div class="card"><a href="contracts.html">Contracts</a>
+    <p>The plaintext verdict contract and the prompt-input placeholders.</p></div>
+  <div class="card"><a href="behavior.html">Behavior</a>
+    <p>Outcomes, exit codes, and the stdout debug log. Terminal mockups.</p></div>
+  <div class="card"><a href="features.html">Features</a>
+    <p>Every feature with explicit acceptance criteria.</p></div>
+  <div class="card"><a href="test-plan.html">Test plan</a>
+    <p>Test strategy: unit coverage of the pure logic and an e2e suite against a stub agent.</p></div>
+  <div class="card"><a href="quality.html">Quality &amp; non-goals</a>
+    <p>Documentation, linting, testing requirements, and what cycle deliberately is not.</p></div>
+  <div class="card"><a href="adr.html">ADRs</a>
+    <p>Architecture decision records for the major design choices.</p></div>
+</div>
+
+<div class="note"><strong>No HTTP API.</strong> cycle is a CLI only; it exposes no network
+service, so OpenAPI / REST design does not apply (see <a href="quality.html#nongoals">Non-goals</a>).</div>
+
+</div>
+<script src="mermaid.min.js"></script>
+<script>
+  mermaid.initialize({ startOnLoad: true, theme: 'neutral' });
+</script>
+</body>
+</html>
